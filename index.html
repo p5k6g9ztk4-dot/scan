@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="掃碼">
+<title>掃碼槍</title>
+<style>
+  :root{--bg:#0f1720;--card:#ffffff;--ink:#1f2d3d;--muted:#6b7a8c;--ok:#1e9e55;--warn:#e08a00;--accent:#004b87}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:var(--bg);font-family:-apple-system,"PingFang TC",sans-serif;color:var(--ink)}
+  .app{display:flex;flex-direction:column;height:100dvh}
+  .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:#fff;font-size:14px;font-weight:600}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--warn);flex:none}
+  .dot.ok{background:var(--ok)}
+  .cam{position:relative;flex:none;height:min(50vw,300px);overflow:hidden;background:#000}
+  video{width:100%;height:100%;object-fit:cover;display:block}
+  .frame{position:absolute;inset:10px;border:2px solid rgba(255,255,255,.55);border-radius:10px;pointer-events:none;transition:border-color .2s,box-shadow .2s}
+  .frame i{position:absolute;width:28px;height:28px;border:5px solid #ffcc00}
+  .frame .tl{left:-4px;top:-4px;border-right:0;border-bottom:0;border-top-left-radius:12px}
+  .frame .tr{right:-4px;top:-4px;border-left:0;border-bottom:0;border-top-right-radius:12px}
+  .frame .bl{left:-4px;bottom:-4px;border-right:0;border-top:0;border-bottom-left-radius:12px}
+  .frame .br{right:-4px;bottom:-4px;border-left:0;border-top:0;border-bottom-right-radius:12px}
+  .laser{position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ff3b30;box-shadow:0 0 8px 2px rgba(255,59,48,.7);animation:sweep 1.6s ease-in-out infinite alternate}
+  @keyframes sweep{from{top:18%}to{top:82%}}
+  .frame.hit{border-color:#2ee07a;box-shadow:0 0 0 4px rgba(46,224,122,.6) inset}
+  .frame.hit i{border-color:#2ee07a}
+  .frame.hit .laser{background:#2ee07a;box-shadow:0 0 8px 2px rgba(46,224,122,.8)}
+  .flash{position:absolute;inset:0;background:rgba(30,158,85,.4);opacity:0;transition:opacity .2s;pointer-events:none}
+  .flash.on{opacity:1;transition:none}
+  .start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;text-align:center;padding:12px 20px}
+  .start button{font:inherit;font-size:17px;font-weight:700;padding:11px 26px;border:0;border-radius:999px;background:#fff;color:var(--accent)}
+  .start p{margin:0;font-size:14px;opacity:.85;line-height:1.5}
+  .list{flex:1;background:#fff;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));overflow:auto}
+  .lh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .lh b{font-size:16px}.lh span{margin-left:auto;font-size:13px;color:var(--muted)}
+  .lh button{font:inherit;font-size:13px;border:0;background:none;color:var(--accent)}
+  .row{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #eef2f6;font-size:15px}
+  .row code{font-family:ui-monospace,Menlo,monospace;flex:1;word-break:break-all}
+  .row small{color:var(--muted)}
+  .row button{border:0;background:none;color:var(--accent);font-size:15px}
+  .hint{font-size:13px;color:var(--muted);margin:0}
+  .ctl{display:flex;justify-content:center;gap:10px;align-items:center;padding:8px 14px;background:var(--bg)}
+  .ctl button,.ctl label{font:inherit;font-size:14px;font-weight:600;color:#fff;background:rgba(255,255,255,.14);border:0;border-radius:999px;padding:8px 14px;display:flex;align-items:center;gap:8px}
+  .ctl button.on{background:#f5b301;color:#000}
+  .ctl input{width:120px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar"><span class="dot" id="dot"></span><span id="status">連線檢查中…</span></div>
+  <div class="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="frame" id="frame" hidden><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i><div class="laser"></div></div>
+    <div class="flash" id="flash"></div>
+    <div class="start" id="start">
+      <button id="go">開始掃描</button>
+      <p>把條碼放進框裡就會自動傳到 Mac</p>
+    </div>
+  </div>
+  <div class="ctl" id="ctl" hidden>
+    <button id="torch" hidden>手電筒</button>
+    <label id="zoomBox" hidden>放大 <input type="range" id="zoom" min="1" max="3" step="0.1" value="1"></label>
+  </div>
+  <div class="list">
+    <div class="lh"><b>最近掃描</b><span id="count">共 0 筆</span><button id="clear">清除</button></div>
+    <div id="rows"><p class="hint">還沒有掃描紀錄。</p></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var COOLDOWN = 3000;               // 同一個條碼 3 秒內不重複送
+  var last = '', lastAt = 0, records = [], reader = null;
+  var T = (location.search.match(/[?&]t=([A-Za-z0-9_-]{12,64})/) || [])[1] || '';
+  try { if (T) localStorage.setItem('scanTopic', T); else T = localStorage.getItem('scanTopic') || ''; } catch (e) {}
+  var RELAY = 'https://ntfy.sh/';
+
+  function setStatus(ok, text){ $('dot').className = 'dot' + (ok ? ' ok' : ''); $('status').textContent = text; }
+
+  var es = null, pingTimer = null;
+  function ping(){
+    if (!T){ setStatus(false, '還沒配對：請用相機掃 Mac 上的 QR 碼'); return; }
+    if (!es){
+      es = new EventSource(RELAY + T + '-ack/sse');
+      es.onmessage = function(ev){
+        try { if (JSON.parse(ev.data).message === 'pong'){ clearTimeout(pingTimer); setStatus(true, '已連線 Mac'); } } catch (e) {}
+      };
+    }
+    setTimeout(function(){
+      fetch(RELAY + T + '?cache=no&firebase=no', {method:'POST', body:'__ping__'}).catch(function(){});
+    }, 1200);
+    clearTimeout(pingTimer);
+    pingTimer = setTimeout(function(){ setStatus(false, '連不到 Mac：請確認 Mac 的「掃碼網頁」視窗開著'); }, 9000);
+  }
+  ping();
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) ping(); });
+
+  function render(){
+    $('count').textContent = '共 ' + records.length + ' 筆';
+    var box = $('rows'); box.textContent = '';
+    if (!records.length){ var p = document.createElement('p'); p.className = 'hint'; p.textContent = '還沒有掃描紀錄。'; box.appendChild(p); return; }
+    records.slice(0, 30).forEach(function(r){
+      var row = document.createElement('div'); row.className = 'row';
+      var c = document.createElement('code'); c.textContent = r.code;
+      var b = document.createElement('button'); b.textContent = '↻'; b.setAttribute('aria-label','重新傳送');
+      b.onclick = function(){ send(r.code); };
+      var t = document.createElement('small'); t.textContent = r.time;
+      row.appendChild(c); row.appendChild(b); row.appendChild(t); box.appendChild(row);
+    });
+  }
+
+  function send(code){
+    if (!T){ setStatus(false, '還沒配對：請用相機掃 Mac 上的 QR 碼'); return; }
+    fetch(RELAY + T + '?cache=no&firebase=no', {method:'POST', body:code})
+      .then(function(r){ if (!r.ok) throw r.status; setStatus(true, '已傳送：' + code); })
+      .catch(function(e){ setStatus(false, e === 429 ? '今天傳送次數太多，請稍後再試' : '傳送失敗：請確認手機有網路'); });
+  }
+
+  function onCode(code){
+    var now = Date.now();
+    if (code === last && now - lastAt < COOLDOWN) return;
+    last = code; lastAt = now;
+    send(code);
+    var d = new Date();
+    records.unshift({code: code, time: ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)});
+    render();
+    if (navigator.vibrate) navigator.vibrate(80);
+    var f = $('flash'), fr = $('frame'); f.classList.add('on'); fr.classList.add('hit');
+    setTimeout(function(){ f.classList.remove('on'); }, 150); setTimeout(function(){ fr.classList.remove('hit'); }, 600);
+  }
+
+  var video = $('video'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', {willReadFrequently:true});
+  var track = null, busy = false, tick = 0, ready = false;
+  var OPTS = {tryHarder:true, formats:['AllLinear'], maxNumberOfSymbols:1};
+
+  ZXingWASM.prepareZXingModule({
+    overrides:{ locateFile:function(path, prefix){ return path.endsWith('.wasm') ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/reader/zxing_reader.wasm' : prefix + path; } },
+    fireImmediately:true
+  }).then(function(){ ready = true; }).catch(function(e){ setStatus(false, '辨識元件載入失敗：' + e); });
+
+  // 每一格畫面：先掃中間橫條（條碼），每 4 格再掃一次整個畫面（QR Code、歪斜的條碼）
+  function loop(){
+    if (!track) return;
+    if (!busy && ready && video.readyState >= 2 && video.videoWidth){
+      busy = true; tick++;
+      // 只辨識畫面上看得到的這一條（object-fit: cover 裁切後的可見範圍）
+      var vw = video.videoWidth, vh = video.videoHeight, cw = video.clientWidth, ch = video.clientHeight;
+      var s = Math.max(cw / vw, ch / vh), sw = Math.round(cw / s), sh = Math.round(ch / s);
+      var sx = Math.round((vw - sw) / 2), sy = Math.round((vh - sh) / 2);
+      var scale = Math.min(1, 1280 / sw);
+      canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      ZXingWASM.readBarcodes(img, OPTS).then(function(res){
+        for (var k = 0; k < res.length; k++){ if (res[k].isValid && res[k].text){ onCode(res[k].text); break; } }
+      }).catch(function(){}).then(function(){ busy = false; });
+    }
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
+  }
+
+  function setupControls(){
+    var caps = track.getCapabilities ? track.getCapabilities() : {};
+    var adv = [];
+    if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) adv.push({focusMode:'continuous'});
+    if (adv.length) track.applyConstraints({advanced: adv}).catch(function(){});
+    var show = false;
+    if (caps.torch){
+      show = true; var tb = $('torch'), on = false; tb.hidden = false;
+      tb.onclick = function(){ on = !on; track.applyConstraints({advanced:[{torch:on}]}).catch(function(){}); tb.classList.toggle('on', on); };
+    }
+    if (caps.zoom && caps.zoom.max > 1){
+      show = true; var z = $('zoom'); $('zoomBox').hidden = false;
+      z.min = caps.zoom.min || 1; z.max = Math.min(caps.zoom.max, 5); z.step = caps.zoom.step || 0.1;
+      z.value = Math.min(2, z.max);
+      var apply = function(){ track.applyConstraints({advanced:[{zoom: parseFloat(z.value)}]}).catch(function(){}); };
+      z.oninput = apply; apply();
+    }
+    $('ctl').hidden = !show;
+  }
+
+  function start(){
+    if (!window.isSecureContext || !navigator.mediaDevices){
+      $('start').querySelector('p').textContent = '這個網頁還不能開相機：請用 Safari 打開。';
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30}}})
+      .then(function(stream){
+        video.srcObject = stream; track = stream.getVideoTracks()[0];
+        return video.play();
+      }).then(function(){
+        $('start').hidden = true; $('frame').hidden = false;
+        setupControls(); loop();
+      }).catch(function(e){
+        $('start').querySelector('p').textContent = '無法開啟相機：' + (e && e.name === 'NotAllowedError' ? '請到 iPhone 設定允許 Safari 使用相機' : (e && e.message || e));
+      });
+  }
+
+  $('go').onclick = start;
+  $('clear').onclick = function(){ records = []; render(); };
+})();
+</script>
+</body>
+</html>
