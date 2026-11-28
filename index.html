@@ -61,6 +61,7 @@
     </div>
   </div>
   <div class="ctl" id="ctl" hidden>
+    <button id="snd">聲音：開</button>
     <button id="torch" hidden>手電筒</button>
     <label id="zoomBox" hidden>放大 <input type="range" id="zoom" min="1" max="3" step="0.1" value="1"></label>
   </div>
@@ -142,6 +143,29 @@
     } catch (e) {}
   }
 
+  // 嗶聲：按「開始掃描」時啟用（iPhone 規定要先點一下才能出聲）
+  var actx = null, soundOn = true;
+  try { soundOn = localStorage.getItem('scanSound') !== '0'; } catch (e) {}
+  function unlockAudio(){
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try {
+      if (!actx){ var C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); }
+      if (actx && actx.state === 'suspended') actx.resume();
+    } catch (e) {}
+  }
+  function beep(){
+    if (!soundOn || !actx) return;
+    try {
+      var t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = 2400;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.13);
+    } catch (e) {}
+  }
+  function showSound(){ $('snd').textContent = soundOn ? '聲音：開' : '聲音：關'; $('snd').classList.toggle('on', soundOn); }
+
   function onCode(code){
     var now = Date.now();
     if (code === last && now - lastAt < COOLDOWN) return;
@@ -150,7 +174,7 @@
     var d = new Date();
     records.unshift({code: code, time: ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)});
     render();
-    haptic();
+    haptic(); beep();
     var f = $('flash'), fr = $('frame'); f.classList.add('on'); fr.classList.add('hit');
     setTimeout(function(){ f.classList.remove('on'); }, 150); setTimeout(function(){ fr.classList.remove('hit'); }, 600);
   }
@@ -201,10 +225,11 @@
       var apply = function(){ track.applyConstraints({advanced:[{zoom: parseFloat(z.value)}]}).catch(function(){}); };
       z.oninput = apply; apply();
     }
-    $('ctl').hidden = !show;
+    $('ctl').hidden = false;
   }
 
   function start(){
+    unlockAudio();
     if (!window.isSecureContext || !navigator.mediaDevices){
       $('start').querySelector('p').textContent = '這個網頁還不能開相機：請用 Safari 打開。';
       return;
@@ -222,6 +247,11 @@
   }
 
   $('go').onclick = start;
+  showSound();
+  $('snd').onclick = function(){
+    soundOn = !soundOn; showSound(); unlockAudio(); if (soundOn) beep();
+    try { localStorage.setItem('scanSound', soundOn ? '1' : '0'); } catch (e) {}
+  };
   $('clear').onclick = function(){ records = []; render(); };
 })();
 </script>
