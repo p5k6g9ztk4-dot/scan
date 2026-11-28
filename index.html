@@ -81,22 +81,28 @@
 
   function setStatus(ok, text){ $('dot').className = 'dot' + (ok ? ' ok' : ''); $('status').textContent = text; }
 
-  var es = null, pingTimer = null;
+  var MAC = '', checking = false;
+  // 讀 Mac 目前的通道網址（Mac 每次啟動會更新），再確認連得上
   function ping(){
-    if (!T){ setStatus(false, '還沒配對：請用相機掃 Mac 上的 QR 碼'); return; }
-    if (!es){
-      es = new EventSource(RELAY + T + '-ack/sse');
-      es.onmessage = function(ev){
-        try { if (JSON.parse(ev.data).message === 'pong'){ clearTimeout(pingTimer); setStatus(true, '已連線 Mac'); } } catch (e) {}
-      };
-    }
-    setTimeout(function(){
-      fetch(RELAY + T + '?cache=no&firebase=no', {method:'POST', body:'__ping__'}).catch(function(){});
-    }, 1200);
-    clearTimeout(pingTimer);
-    pingTimer = setTimeout(function(){ setStatus(false, '連不到 Mac：請確認 Mac 的「掃碼網頁」視窗開著'); }, 9000);
+    if (!T){ setStatus(false, '還沒配對：請用相機掃 Mac 上的 QR 碼'); return Promise.resolve(false); }
+    if (checking) return Promise.resolve(false);
+    checking = true;
+    return fetch(RELAY + T + '-url/json?poll=1&since=latest', {cache:'no-store'})
+      .then(function(r){ return r.text(); })
+      .then(function(t){
+        var lines = t.trim().split('\n'), url = '';
+        for (var k = lines.length - 1; k >= 0 && !url; k--){
+          try { var m = JSON.parse(lines[k]); if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(m.message)) url = m.message; } catch (e) {}
+        }
+        if (!url) throw 'nourl';
+        return fetch(url + '/ping?k=' + T, {cache:'no-store'}).then(function(r){
+          if (!r.ok) throw 'bad'; MAC = url; setStatus(true, '已連線 Mac'); return true;
+        });
+      })
+      .catch(function(){ MAC = ''; setStatus(false, '連不到 Mac：請確認 Mac 的「掃碼網頁」視窗開著'); return false; })
+      .then(function(ok){ checking = false; return ok; });
   }
-  ping();
+  ping(); setInterval(function(){ if (!MAC && !document.hidden) ping(); }, 15000);
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) ping(); });
 
   function render(){
@@ -113,11 +119,17 @@
     });
   }
 
+  function post(code){
+    return fetch(MAC + '/scan?k=' + T, {method:'POST', body:code}).then(function(r){ if (!r.ok) throw 0; });
+  }
   function send(code){
     if (!T){ setStatus(false, '還沒配對：請用相機掃 Mac 上的 QR 碼'); return; }
-    fetch(RELAY + T + '?cache=no&firebase=no', {method:'POST', body:code})
-      .then(function(r){ if (!r.ok) throw r.status; setStatus(true, '已傳送：' + code); })
-      .catch(function(e){ setStatus(false, e === 429 ? '今天傳送次數太多，請稍後再試' : '傳送失敗：請確認手機有網路'); });
+    var go = MAC ? post(code) : Promise.reject(0);
+    go.catch(function(){
+      // Mac 可能重新啟動過、換了網址：重新找一次再送
+      return ping().then(function(ok){ if (!ok) throw 0; return post(code); });
+    }).then(function(){ setStatus(true, '已傳送：' + code); })
+      .catch(function(){ setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送'); });
   }
 
   function onCode(code){
