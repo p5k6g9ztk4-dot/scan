@@ -132,6 +132,16 @@
       .catch(function(){ setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送'); });
   }
 
+  // 震動：Android 用 vibrate；iPhone（iOS 18 以上）用切換開關的觸覺回饋
+  function haptic(){
+    if (navigator.vibrate) { navigator.vibrate(80); return; }
+    try {
+      var l = document.createElement('label'), i = document.createElement('input');
+      i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i);
+      document.head.appendChild(l); l.click(); document.head.removeChild(l);
+    } catch (e) {}
+  }
+
   function onCode(code){
     var now = Date.now();
     if (code === last && now - lastAt < COOLDOWN) return;
@@ -140,7 +150,7 @@
     var d = new Date();
     records.unshift({code: code, time: ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)});
     render();
-    if (navigator.vibrate) navigator.vibrate(80);
+    haptic();
     var f = $('flash'), fr = $('frame'); f.classList.add('on'); fr.classList.add('hit');
     setTimeout(function(){ f.classList.remove('on'); }, 150); setTimeout(function(){ fr.classList.remove('hit'); }, 600);
   }
