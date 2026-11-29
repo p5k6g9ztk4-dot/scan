@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>掃碼網頁｜手機配對</title>
+<style>
+  body{margin:0;background:#fff;color:#1f2d3d;font-family:-apple-system,"PingFang TC",sans-serif;line-height:1.6}
+  main{max-width:560px;margin:0 auto;padding:32px 20px 40px;text-align:center}
+  h1{font-size:26px;color:#00335e;margin:0 0 4px}
+  .sub{color:#5b6f84;margin:0 0 20px}
+  .qr{display:inline-block;border:3px solid #004b87;border-radius:18px;padding:14px}
+  .qr svg{width:260px;height:260px;display:block}
+  .st{margin-top:12px;font-weight:600}
+  .st.ok{color:#1e9e55}.st.bad{color:#c0392b}
+  ol{text-align:left;display:inline-block;margin:22px 0 0;padding-left:1.3em}
+  li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>用 iPhone 相機掃這個 QR 碼</h1>
+  <p class="sub">每支手機只要掃一次，之後點主畫面的「掃碼」就能用。</p>
+  <div class="qr" id="q"></div>
+  <div class="st" id="st"></div>
+  <ol>
+    <li>iPhone 打開「相機」對準 QR 碼，點跳出的黃色連結。</li>
+    <li>按 Safari 的「分享 → 加入主畫面」。</li>
+    <li>點主畫面的「掃碼」→「開始掃描」，允許使用相機。</li>
+  </ol>
+</main>
+<script src="/qrcode.js"></script>
+<script>
+  var shown = '';
+  function tick(){
+    fetch('/state', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(s){
+      if (s.link !== shown){
+        var q = qrcode(0, 'M'); q.addData(s.link); q.make();
+        document.getElementById('q').innerHTML = q.createSvgTag(5, 2);
+        shown = s.link;
+      }
+      var st = document.getElementById('st');
+      st.className = 'st ' + (s.online ? 'ok' : 'bad');
+      st.textContent = s.online ? '● Mac 已連線，可以開始掃碼' : '● Mac 連線中…（請確認 Mac 有網路）';
+    }).catch(function(){
+      var st = document.getElementById('st');
+      st.className = 'st bad'; st.textContent = '「掃碼網頁」沒有在執行，請雙擊「掃碼網頁.command」。';
+    });
+  }
+  tick(); setInterval(tick, 3000);
+</script>
+</body>
+</html>
