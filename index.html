@@ -133,10 +133,10 @@
       if (e === 'ime') throw e;
       // Mac 可能重新啟動過、換了網址：重新找一次再送
       return ping().then(function(ok){ if (!ok) throw 0; return post(code); });
-    }).then(function(){ $('warn').hidden = true; setStatus(true, '已傳送：' + code); })
+    }).then(function(){ $('warn').hidden = true; beep(); setStatus(true, '已傳送：' + code); })
       .catch(function(e){
-        if (e === 'ime'){ $('warnText').textContent = '「' + code + '」沒有輸入：Mac 目前是中文輸入法，請切成英文後按該筆的 ↻ 重送。'; $('warn').hidden = false; setStatus(false, 'Mac 是中文輸入法，這筆沒有輸入'); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); return; }
-        setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送');
+        if (e === 'ime'){ $('warnText').textContent = '「' + code + '」沒有輸入：Mac 目前是中文輸入法，請切成英文後按該筆的 ↻ 重送。'; $('warn').hidden = false; alarm(); setStatus(false, 'Mac 是中文輸入法，這筆沒有輸入'); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); return; }
+        alarm(); setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送');
       });
   }
 
@@ -171,6 +171,21 @@
       o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.13);
     } catch (e) {}
   }
+  // 警示音：被擋下或傳送失敗時，低音「嗶—嗶—嗶」三聲
+  function alarm(){
+    if (!soundOn || !actx) return;
+    try {
+      var t0 = actx.currentTime;
+      [0, 0.22, 0.44].forEach(function(dt){
+        var t = t0 + dt, o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(380, t + 0.16);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.45, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+        o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.18);
+      });
+    } catch (e) {}
+  }
   function showSound(){ $('snd').textContent = soundOn ? '聲音：開' : '聲音：關'; $('snd').classList.toggle('on', soundOn); }
 
   function onCode(code){
@@ -181,7 +196,7 @@
     var d = new Date();
     records.unshift({code: code, time: ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)});
     render();
-    haptic(); beep();
+    haptic();
     var f = $('flash'), fr = $('frame'); f.classList.add('on'); fr.classList.add('hit');
     setTimeout(function(){ f.classList.remove('on'); }, 150); setTimeout(function(){ fr.classList.remove('hit'); }, 600);
   }
