@@ -121,16 +121,20 @@
   }
 
   function post(code){
-    return fetch(MAC + '/scan?k=' + T, {method:'POST', body:code}).then(function(r){ if (!r.ok) throw 0; });
+    return fetch(MAC + '/scan?k=' + T, {method:'POST', body:code}).then(function(r){ if (r.status === 409) throw 'ime'; if (!r.ok) throw 0; });
   }
   function send(code){
     if (!T){ setStatus(false, '還沒配對：請用相機掃 Mac 上的 QR 碼'); return; }
     var go = MAC ? post(code) : Promise.reject(0);
-    go.catch(function(){
+    go.catch(function(e){
+      if (e === 'ime') throw e;
       // Mac 可能重新啟動過、換了網址：重新找一次再送
       return ping().then(function(ok){ if (!ok) throw 0; return post(code); });
     }).then(function(){ setStatus(true, '已傳送：' + code); })
-      .catch(function(){ setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送'); });
+      .catch(function(e){
+        if (e === 'ime'){ setStatus(false, '沒有輸入：Mac 目前是中文輸入法，切成英文後按 ↻ 重送'); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); return; }
+        setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送');
+      });
   }
 
   // 震動：Android 用 vibrate；iPhone（iOS 18 以上）用切換開關的觸覺回饋
