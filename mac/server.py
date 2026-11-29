@@ -9,7 +9,7 @@
 import http.server, subprocess, sys, os, threading, re, time, secrets, json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "11/29-2"
+VERSION = "11/29-3"
 PAGE = "https://p5k6g9ztk4-dot.github.io/scan/"
 RELAY = "https://ntfy.sh/"
 SCAN_PORT, QR_PORT = 8765, 8764
@@ -192,7 +192,37 @@ def run_tunnel():
         print(time.strftime("%H:%M:%S"), "  連線中斷，自動重新連線中…", flush=True)
         time.sleep(5)
 
+RAW = "https://raw.githubusercontent.com/p5k6g9ztk4-dot/scan/main/mac/"
+
+def self_update():
+    """啟動時繞過快取再確認一次最新版；有新版就換上並重新啟動自己"""
+    if os.environ.get("SCAN_NO_UPDATE") == "1":
+        return
+    import ast
+    changed = False
+    for name in ("server.py", "qr.html"):
+        try:
+            r = subprocess.run(["curl", "-fsSL", "-m", "15", RAW + name + "?t=" + str(int(time.time()))],
+                               capture_output=True, timeout=20)
+            new = r.stdout
+            if r.returncode != 0 or len(new) < 500:
+                continue
+            path = os.path.join(HERE, name)
+            if name == "server.py":
+                ast.parse(new.decode("utf-8"))
+            if open(path, "rb").read() != new:
+                with open(path + ".new", "wb") as f:
+                    f.write(new)
+                os.replace(path + ".new", path)
+                changed = changed or name == "server.py"
+        except Exception:
+            pass
+    if changed:
+        os.environ["SCAN_NO_UPDATE"] = "1"
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)] + sys.argv[1:])
+
 def main():
+    self_update()
     print("  程式版本 " + VERSION + ("（已更新）" if UPDATED and not NEW else ""), flush=True)
     scan = QuietServer(("127.0.0.1", SCAN_PORT), ScanHandler)
     try:
