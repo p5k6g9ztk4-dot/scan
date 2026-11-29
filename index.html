@@ -42,6 +42,8 @@
   .row small{color:var(--muted)}
   .row button{border:0;background:none;color:var(--accent);font-size:15px}
   .hint{font-size:13px;color:var(--muted);margin:0}
+  .warnbar{display:flex;gap:10px;align-items:flex-start;background:#fff4cc;color:#6b4a00;font-size:15px;font-weight:700;line-height:1.45;padding:12px 14px;border-left:6px solid #f5b301}
+  .warnbar b{font-size:18px;line-height:1.2}
   .ctl{display:flex;justify-content:center;gap:10px;align-items:center;padding:8px 14px;background:var(--bg)}
   .ctl button,.ctl label{font:inherit;font-size:14px;font-weight:600;color:#fff;background:rgba(255,255,255,.14);border:0;border-radius:999px;padding:8px 14px;display:flex;align-items:center;gap:8px}
   .ctl button.on{background:#f5b301;color:#000}
@@ -60,6 +62,7 @@
       <p>把條碼放進框裡就會自動傳到 Mac</p>
     </div>
   </div>
+  <div class="warnbar" id="warn" role="alert" hidden><b>⚠</b><span id="warnText"></span></div>
   <div class="ctl" id="ctl" hidden>
     <button id="snd">聲音：開</button>
     <button id="torch" hidden>手電筒</button>
@@ -130,9 +133,9 @@
       if (e === 'ime') throw e;
       // Mac 可能重新啟動過、換了網址：重新找一次再送
       return ping().then(function(ok){ if (!ok) throw 0; return post(code); });
-    }).then(function(){ setStatus(true, '已傳送：' + code); })
+    }).then(function(){ $('warn').hidden = true; setStatus(true, '已傳送：' + code); })
       .catch(function(e){
-        if (e === 'ime'){ setStatus(false, '沒有輸入：Mac 目前是中文輸入法，切成英文後按 ↻ 重送'); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); return; }
+        if (e === 'ime'){ $('warnText').textContent = '「' + code + '」沒有輸入：Mac 目前是中文輸入法，請切成英文後按該筆的 ↻ 重送。'; $('warn').hidden = false; setStatus(false, 'Mac 是中文輸入法，這筆沒有輸入'); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); return; }
         setStatus(false, '傳送失敗：請確認 Mac 的「掃碼網頁」視窗開著，可按 ↻ 重送');
       });
   }
