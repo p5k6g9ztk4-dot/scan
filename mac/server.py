@@ -9,7 +9,7 @@
 import http.server, subprocess, sys, os, threading, re, time, secrets, json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "11/29"
+VERSION = "11/29-2"
 PAGE = "https://p5k6g9ztk4-dot.github.io/scan/"
 RELAY = "https://ntfy.sh/"
 SCAN_PORT, QR_PORT = 8765, 8764
@@ -33,6 +33,18 @@ def topic():
     return t, True
 
 TOPIC, NEW = topic()
+
+def version_changed():
+    """這次啟動的程式版本和上次不同（有更新）就回 True，並記下新版本"""
+    p = os.path.join(DIR, "last_version")
+    old = open(p).read().strip() if os.path.exists(p) else ""
+    if old != VERSION:
+        with open(p, "w") as f:
+            f.write(VERSION)
+        return True
+    return False
+
+UPDATED = version_changed()
 LINK = PAGE + "?t=" + TOPIC
 
 IME_CHECK = os.environ.get("SCAN_IME_CHECK", "1") == "1"
@@ -152,7 +164,7 @@ def keep_published():
         if STATE["url"] and (not STATE["published"] or time.time() - STATE["published"] > 6 * 3600):
             if publish():
                 print(time.strftime("%H:%M:%S"), "  已連線，iPhone 點主畫面的「掃碼」就能用", flush=True)
-                if NEW and not STATE.get("opened"):
+                if (NEW or UPDATED) and not STATE.get("opened"):
                     STATE["opened"] = True
                     subprocess.run(["open", "http://127.0.0.1:%d/" % QR_PORT])
         time.sleep(3)
@@ -181,7 +193,7 @@ def run_tunnel():
         time.sleep(5)
 
 def main():
-    print("  程式版本 " + VERSION, flush=True)
+    print("  程式版本 " + VERSION + ("（已更新）" if UPDATED and not NEW else ""), flush=True)
     scan = QuietServer(("127.0.0.1", SCAN_PORT), ScanHandler)
     try:
         qr = QuietServer(("127.0.0.1", QR_PORT), QrHandler)
